@@ -176,12 +176,75 @@ def tas_controls(card: int) -> Dict[str, Any]:
     return out
 
 
+# Lists every plugin URI liblilv discovers on LV2_PATH, one per line: the same
+# library and lookup PipeWire's filter-graph uses to load LV2 plugins. Runs in a
+# separate interpreter so a crash inside lilv cannot take down the backend.
+LILV_PROBE = r"""
+import ctypes, ctypes.util, sys
+name = ctypes.util.find_library("lilv-0") or "liblilv-0.so.0"
+lib = ctypes.CDLL(name)
+P = ctypes.c_void_p
+for fn, res, args in (
+        ("lilv_world_new", P, []), ("lilv_world_load_all", None, [P]), ("lilv_world_free", None, [P]),
+        ("lilv_world_get_all_plugins", P, [P]), ("lilv_plugins_begin", P, [P]),
+        ("lilv_plugins_is_end", ctypes.c_bool, [P, P]), ("lilv_plugins_next", P, [P, P]),
+        ("lilv_plugins_get", P, [P, P]), ("lilv_plugin_get_uri", P, [P]),
+        ("lilv_node_as_uri", ctypes.c_char_p, [P])):
+    f = getattr(lib, fn)
+    f.restype, f.argtypes = res, args
+world = lib.lilv_world_new()
+lib.lilv_world_load_all(world)
+plugins = lib.lilv_world_get_all_plugins(world)
+it = lib.lilv_plugins_begin(plugins)
+while not lib.lilv_plugins_is_end(plugins, it):
+    uri = lib.lilv_node_as_uri(lib.lilv_plugin_get_uri(lib.lilv_plugins_get(plugins, it)))
+    if uri:
+        sys.stdout.write(uri.decode("utf-8", "replace") + "\n")
+    it = lib.lilv_plugins_next(plugins, it)
+lib.lilv_world_free(world)
+"""
+
+
+def bundle_uris(lv2_dir: str) -> set:
+    """Plugin URIs the bundled LSP manifest declares whose .ttl and shared library
+    are on disk. Read straight from the files, as a last resort."""
+    bundle = os.path.join(lv2_dir, "lsp-plugins.lv2")
+    try:
+        with open(os.path.join(bundle, "manifest.ttl"), "r", encoding="utf-8") as f:
+            text = f.read()
+        libs = [f for f in os.listdir(bundle) if f.endswith(".so")]
+    except OSError:
+        return set()
+    if not libs:
+        return set()
+    m = re.search(r"@prefix\s+plug:\s*<([^>]+)>", text)
+    base = m.group(1) if m else "http://lsp-plug.in/plugins/lv2/"
+    return {base + name for name in re.findall(r"^\s*plug:([A-Za-z0-9_]+)\s", text, re.M)
+            if os.path.isfile(os.path.join(bundle, name + ".ttl"))}
+
+
 def lv2_check(lv2_dir: str = paths.LV2_DIR) -> Dict[str, Any]:
-    env_extra = {"LV2_PATH": f"{lv2_dir}:/usr/lib/lv2"}
-    r = run(["lv2ls"], timeout=30, env=_with(env_extra))
-    present = set(r.out.split()) if r.ok else set()
+    """Whether the plugins the chain needs are discoverable. lv2ls is preferred, but
+    SteamOS 3.9 ships lilv 0.28 without its command-line tools, so the library is
+    asked directly when lv2ls is absent or fails."""
+    env = _with({"LV2_PATH": f"{lv2_dir}:/usr/lib/lv2"})
+    present: set = set()
+    method = None
+    attempts: Dict[str, str] = {}
+    probes = [("lv2ls", ["lv2ls"]), ("lilv", [paths.SYSTEM_PYTHON, "-I", "-c", LILV_PROBE])]
+    for name, cmd in probes:
+        r = run(cmd, timeout=30, env=env)
+        if r.ok:
+            present = set(r.out.split())
+            method = name
+            if all(u in present for u in LSP_URIS):
+                break
+        attempts[name] = f"rc={r.rc} {(r.err or '').strip()[-200:]}".strip()
+    if method is None:
+        present = bundle_uris(lv2_dir)
+        method = "manifest"
     missing = [u for u in LSP_URIS if u not in present]
-    return {"ok": not missing and r.ok, "missing": missing, "lv2ls_rc": r.rc, "lv2_dir": lv2_dir,
+    return {"ok": not missing, "missing": missing, "method": method, "attempts": attempts, "lv2_dir": lv2_dir,
             "bundle_present": os.path.isdir(os.path.join(lv2_dir, "lsp-plugins.lv2")),
             "calf": CALF_SATURATOR_URI in present}
 

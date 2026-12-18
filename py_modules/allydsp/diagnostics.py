@@ -80,7 +80,8 @@ def render_text(d: Dict[str, Any]) -> str:
     lines.append(f"Sink: {(d.get('sink') or {}).get('name')}  route: {json.dumps(d.get('route'))}")
     lines.append(f"PipeWire: {d.get('pipewire')}  WirePlumber: {d.get('wireplumber')}")
     lv2 = d.get("lv2") or {}
-    lines.append(f"LV2 bundle present: {lv2.get('bundle_present')} ok={lv2.get('ok')} missing={lv2.get('missing')}")
+    lines.append(f"LV2 bundle present: {lv2.get('bundle_present')} ok={lv2.get('ok')} via={lv2.get('method')} "
+                 f"missing={lv2.get('missing')} attempts={json.dumps(lv2.get('attempts'))}")
     dsp = d.get("dsp") or {}
     lines.append(f"DSP unit: installed={dsp.get('unit_installed')} enabled={dsp.get('enabled')} active={dsp.get('active')} "
                  f"node_visible={dsp.get('verified')} links={json.dumps(dsp.get('links'))}")

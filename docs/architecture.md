@@ -39,7 +39,9 @@ ally-dsp.service: /usr/bin/pipewire -c ~/homebrew/data/Ally DSP/active/chain.con
 `setup_flow.run_setup` runs in a worker thread and reports progress events.
 
 1. `hardware`: Realtek codec and subsystem id from `/proc/asound`, speaker sink
-   from `pw-dump`, tools (`7z`, `curl`), bundled LV2 plugins via `lv2ls`.
+   from `pw-dump`, tools (`7z`, `curl`), bundled LV2 plugins via `lv2ls`, or
+   via `liblilv` directly (ctypes, separate interpreter) where `lv2ls` is missing
+   as on SteamOS 3.9, and as a last resort from the bundle's `manifest.ttl`.
 2. `resolve`: `devices.lookup(ssid)` gives the entry for the detected codec
    subsystem id (lowercase). Its ASUS support API query (`GetPDDrivers`) returns
    the driver list. Setup uses the newest "Dolby Atmos driver" entry with URL

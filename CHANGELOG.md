@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.11 (2026-12-18)
+
+- Setup works on SteamOS 3.9 (#19). Its lilv 0.28 no longer ships `lv2ls`, so
+  the hardware check reported every bundled LV2 plugin missing. The check now
+  asks `liblilv` directly when `lv2ls` is absent, the library PipeWire loads
+  the plugins with, and falls back to the bundle's manifest. Diagnostics show
+  which way was used.
+- The setup page says why it cannot start when no Realtek HDA codec is found,
+  instead of showing only a disabled Start button (#17).
+- Update the converter (speaker-tuning-to-easyeffects) to v2026.11.1
+  (f37f847). The plugin passes `--speaker-port-hook off` (it handles
+  headphones itself) and `--enable dialog` for the Dialog enhancer setting,
+  which the converter now ships bypassed. Presets change slightly: 20 ms
+  regulator attack, the tuning's L/R level difference kept in the FIR, loud
+  bass held at the final limiter. Run setup again (or toggle a sound option)
+  to regenerate them.
+- Update @decky/ui to 5.0.4 and the other npm dependencies, and the GitHub
+  Actions (Dependabot). Patched cross-spawn, terser and fast-uri for the
+  build.
+
 ## 0.1.10 (2026-10-03)
 
 - Setup and diagnostics pages fit the handheld screen: the setup controls come

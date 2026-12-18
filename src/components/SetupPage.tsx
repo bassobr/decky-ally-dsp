@@ -24,9 +24,10 @@ export function SetupPage() {
   const [force, setForce] = useState(setupIntent.force);
   const [allowUnsupported, setAllowUnsupported] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [stateError, setStateError] = useState<string | null>(null);
 
   useEffect(() => {
-    void getState().then(setState).catch(() => undefined);
+    void getState().then(setState).catch((e) => setStateError(String(e)));
     void getSetupProgress().then((p) => p && setProgress(p)).catch(() => undefined);
     const onProgress = (p: SetupProgress) => {
       setProgress(p);
@@ -67,6 +68,8 @@ export function SetupPage() {
           {state?.hardware.sink ? ` · ${state.hardware.sink.name}` : ""}
         </p>
       )}
+      {!state && <p style={{ opacity: 0.85, color: stateError ? "#ff8a80" : undefined }}>{stateError ?? t.loadingState}</p>}
+      {state && !codec && <p style={{ color: "#ff8a80", lineHeight: 1.4 }}>{t.noCodec}</p>}
       {unsupported && (
         <ToggleField label={t.forceUnsupported} description={t.unsupported} checked={allowUnsupported} onChange={setAllowUnsupported} disabled={running} />
       )}

@@ -51,6 +51,8 @@ export const t = {
   stepActivate: "Activate",
   unsupported: "This device is not supported",
   forceUnsupported: "Try anyway",
+  noCodec: "No Realtek HDA codec was found in /proc/asound, so setup cannot run on this device. Open Diagnostics, copy the report and attach it to a GitHub issue.",
+  loadingState: "Reading hardware…",
   version: "Version",
   staleUi: "Interface is from an older version. Press B and open Ally DSP again to load the new one.",
 };

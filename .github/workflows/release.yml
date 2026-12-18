@@ -22,13 +22,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - name: Verify tag matches package.json version
+      - name: Verify tag matches package.json version and has a CHANGELOG section
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           V=$(python3 -c "import json;print(json.load(open('package.json'))['version'])")
           if [ "v$V" != "$GITHUB_REF_NAME" ]; then
             echo "Tag $GITHUB_REF_NAME does not match package.json version $V" >&2; exit 1
           fi
+          scripts/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > /dev/null
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - run: pnpm run typecheck
@@ -76,6 +77,9 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+        # Notes come from CHANGELOG.md, not --generate-notes: a list of merged PRs
+        # misses everything committed to main and credits the owner as a new contributor.
         run: |
+          scripts/release-notes.sh "${GITHUB_REF_NAME}" "${GITHUB_REPOSITORY}" > release-notes.md
           gh release create "${GITHUB_REF_NAME}" ally-dsp-*.zip SHA256SUMS SHA256SUMS.minisig \
-            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+            --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-file release-notes.md

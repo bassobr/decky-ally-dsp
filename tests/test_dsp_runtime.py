@@ -36,3 +36,13 @@ def test_removal_cleans_up_after_real_uninstall(tmp_path, monkeypatch):
     runtime_dir, unit_path, calls = _removal(tmp_path, monkeypatch, plugin_installed=False)
     assert not runtime_dir.exists() and not unit_path.exists()
     assert calls.read_text().splitlines() == ["--user disable --now ally-dsp.service", "--user daemon-reload"]
+
+
+def test_extras_flags_ask_for_dialog_explicitly():
+    # The converter bypasses the dialog enhancer unless --enable dialog is given (v2026.11).
+    from allydsp.convert import extras_flags
+    base = {"autogain": True, "dialog": True, "regulator": True, "virtualBass": True}
+    assert extras_flags(base) == ["--enable", "autogain", "--enable", "dialog"]
+    assert extras_flags({**base, "dialog": False, "regulator": False}, allow_virtual_bass=True) == [
+        "--enable", "autogain", "--disable", "dialog", "--disable", "regulator", "--enable", "virtual-bass"]
+    assert extras_flags({}) == ["--enable", "autogain", "--enable", "dialog"]

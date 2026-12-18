@@ -65,3 +65,85 @@ def test_pw_dump_helpers():
     assert route["name"] == "analog-output-headphones" and hardware.headphones_active(route)
     assert hardware.filter_node_present(DUMP)
     assert not hardware.filter_node_present(DUMP[:-1])
+
+
+LSP_MANIFEST = """@prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
+@prefix plug: <http://lsp-plug.in/plugins/lv2/> .
+
+plug:para_equalizer_x16_lr
+\ta lv2:Plugin ;
+\tlv2:binary <lsp-plugins-lv2.so> .
+plug:limiter_stereo
+\ta lv2:Plugin .
+plug:not_on_disk
+\ta lv2:Plugin .
+"""
+
+
+def _bundle(tmp_path, with_lib=True):
+    b = tmp_path / "lsp-plugins.lv2"
+    b.mkdir()
+    (b / "manifest.ttl").write_text(LSP_MANIFEST)
+    for name in ("para_equalizer_x16_lr", "limiter_stereo"):
+        (b / f"{name}.ttl").write_text("")
+    if with_lib:
+        (b / "lsp-plugins-lv2.so").write_bytes(b"")
+    return str(tmp_path)
+
+
+def test_bundle_uris_reads_manifest(tmp_path):
+    base = "http://lsp-plug.in/plugins/lv2/"
+    assert hardware.bundle_uris(_bundle(tmp_path)) == {base + "para_equalizer_x16_lr", base + "limiter_stereo"}
+    assert hardware.bundle_uris(str(tmp_path / "nope")) == set()
+
+
+def test_bundle_uris_needs_library(tmp_path):
+    assert hardware.bundle_uris(_bundle(tmp_path, with_lib=False)) == set()
+
+
+def _fake_run(responses, calls):
+    def run(cmd, timeout=60, env=None, **_):
+        name = "lv2ls" if cmd[0] == "lv2ls" else "lilv"
+        calls.append((name, env.get("LV2_PATH")))
+        return responses[name]
+    return run
+
+
+def test_lv2_check_uses_lilv_when_lv2ls_missing(monkeypatch, tmp_path):
+    # SteamOS 3.9: lilv 0.28 without lv2ls (issue #19).
+    from allydsp.util import Result
+    calls = []
+    out = "\n".join(hardware.LSP_URIS) + "\n"
+    monkeypatch.setattr(hardware, "run", _fake_run({"lv2ls": Result(127, "", "not found"), "lilv": Result(0, out, "")}, calls))
+    r = hardware.lv2_check(str(tmp_path))
+    assert r["ok"] and r["method"] == "lilv" and r["missing"] == []
+    assert r["attempts"]["lv2ls"].startswith("rc=127")
+    assert [c[0] for c in calls] == ["lv2ls", "lilv"]
+    assert all(c[1] == f"{tmp_path}:/usr/lib/lv2" for c in calls)
+
+
+def test_lv2_check_prefers_lv2ls(monkeypatch, tmp_path):
+    from allydsp.util import Result
+    calls = []
+    out = "\n".join(hardware.LSP_URIS + [hardware.CALF_SATURATOR_URI])
+    monkeypatch.setattr(hardware, "run", _fake_run({"lv2ls": Result(0, out, ""), "lilv": Result(1, "", "unused")}, calls))
+    r = hardware.lv2_check(str(tmp_path))
+    assert r["ok"] and r["method"] == "lv2ls" and r["calf"]
+    assert [c[0] for c in calls] == ["lv2ls"]
+
+
+def test_lv2_check_reports_missing_plugins(monkeypatch, tmp_path):
+    from allydsp.util import Result
+    calls = []
+    out = "\n".join(hardware.LSP_URIS[:2])
+    monkeypatch.setattr(hardware, "run", _fake_run({"lv2ls": Result(127, "", ""), "lilv": Result(0, out, "")}, calls))
+    r = hardware.lv2_check(str(tmp_path))
+    assert not r["ok"] and r["missing"] == hardware.LSP_URIS[2:]
+
+
+def test_lv2_check_falls_back_to_manifest(monkeypatch, tmp_path):
+    from allydsp.util import Result
+    monkeypatch.setattr(hardware, "run", _fake_run({"lv2ls": Result(127, "", ""), "lilv": Result(1, "", "OSError")}, []))
+    r = hardware.lv2_check(_bundle(tmp_path))
+    assert r["method"] == "manifest" and not r["ok"]
+    assert hardware.LSP_URIS[0] not in r["missing"]

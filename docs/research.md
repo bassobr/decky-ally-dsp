@@ -33,6 +33,7 @@ the `default` profile with just the microphone noise-suppression chain.
 | PipeWire | 1.6.4 (Valve build with lilv, libmysofa, libebur128), WirePlumber 0.5.14, 48 kHz, quantum 512 |
 | Filters present | Valve's mic chain in a separate `filter-chain.service`; WirePlumber loopback smart filters (`node.create-loopback`) on sink and source |
 | Tools on SteamOS | Python 3.13 with venv, git, zstd, 7z, curl, lv2ls/lv2info |
+| SteamOS 3.9 (lilv 0.28) | no `lv2ls`/`lv2info` any more; `liblilv-0.so.0` is still there and PipeWire's LV2 loader uses it |
 
 ## Kernel timeline for the TAS2781 on the Xbox Ally
 
